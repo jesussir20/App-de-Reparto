@@ -6,9 +6,21 @@ function fixDNS(): void {
   dns.setServers([...system, '8.8.8.8', '1.1.1.1'])
 }
 
-export async function connectDB(uri: string): Promise<void> {
-  fixDNS()
-  mongoose.set('strictQuery', true)
-  await mongoose.connect(uri)
-  console.log('MongoDB conectado:', mongoose.connection.name)
+const globalCached = globalThis as typeof globalThis & { _mongoPromise?: Promise<void> }
+
+export function connectDB(uri: string): Promise<void> {
+  if (!globalCached._mongoPromise) {
+    fixDNS()
+    mongoose.set('strictQuery', true)
+    globalCached._mongoPromise = mongoose
+      .connect(uri)
+      .then(() => {
+        console.log('MongoDB conectado:', mongoose.connection.name)
+      })
+      .catch((err) => {
+        globalCached._mongoPromise = undefined
+        throw err
+      })
+  }
+  return globalCached._mongoPromise
 }
